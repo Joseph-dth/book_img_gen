@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>book_img_gen v5 — Pipeline 介紹</title>
+<style>
+  :root {
+    --bg: #fafaf7;
+    --fg: #1a1a1a;
+    --muted: #6b6b6b;
+    --accent: #8b5a2b;
+    --line: #e3e0d8;
+    --card: #ffffff;
+    --code-bg: #f3f0e8;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", "Helvetica Neue", sans-serif;
+    background: var(--bg);
+    color: var(--fg);
+    line-height: 1.7;
+  }
+  .container { max-width: 960px; margin: 0 auto; padding: 60px 32px; }
+  h1 { font-size: 2.4em; margin: 0 0 8px; letter-spacing: -0.5px; }
+  h2 {
+    font-size: 1.5em;
+    margin: 56px 0 16px;
+    padding-bottom: 8px;
+    border-bottom: 2px solid var(--accent);
+    display: inline-block;
+  }
+  h3 { font-size: 1.1em; margin: 28px 0 12px; color: var(--accent); }
+  .subtitle { color: var(--muted); font-size: 1.05em; margin-bottom: 8px; }
+  .tagline { color: var(--muted); font-size: 0.92em; }
+  .pipeline {
+    display: flex;
+    gap: 8px;
+    margin: 32px 0;
+    flex-wrap: wrap;
+  }
+  .step {
+    flex: 1;
+    min-width: 130px;
+    padding: 12px 16px;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    text-align: center;
+    font-size: 0.92em;
+    position: relative;
+  }
+  .step .num {
+    display: inline-block;
+    width: 22px; height: 22px;
+    line-height: 22px;
+    border-radius: 50%;
+    background: var(--accent);
+    color: white;
+    font-size: 0.75em;
+    margin-right: 6px;
+    vertical-align: middle;
+  }
+  .stage {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 24px 28px;
+    margin: 20px 0;
+  }
+  .stage-label {
+    display: inline-block;
+    background: var(--accent);
+    color: white;
+    padding: 2px 10px;
+    font-size: 0.78em;
+    border-radius: 3px;
+    letter-spacing: 1px;
+    margin-bottom: 12px;
+  }
+  pre, code {
+    font-family: "SF Mono", Menlo, Consolas, monospace;
+    font-size: 0.86em;
+  }
+  pre {
+    background: var(--code-bg);
+    padding: 14px 18px;
+    border-radius: 5px;
+    overflow-x: auto;
+    line-height: 1.5;
+  }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 3px; }
+  pre code { background: none; padding: 0; }
+  .meta-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 12px 0;
+    font-size: 0.92em;
+  }
+  .meta-table th, .meta-table td {
+    text-align: left;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--line);
+  }
+  .meta-table th { color: var(--muted); font-weight: 500; width: 28%; }
+  .pair {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 24px;
+    margin: 24px 0;
+  }
+  .pair-item { text-align: center; }
+  .pair-item img {
+    width: 100%;
+    max-width: 280px;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.06);
+  }
+  .pair-item .caption {
+    margin-top: 10px;
+    font-size: 0.85em;
+    color: var(--muted);
+  }
+  .pair-item .caption strong { color: var(--fg); }
+  .arrow {
+    text-align: center;
+    color: var(--accent);
+    font-size: 1.5em;
+    margin: 12px 0;
+  }
+  .callout {
+    background: #fff8e8;
+    border-left: 3px solid var(--accent);
+    padding: 12px 18px;
+    margin: 16px 0;
+    border-radius: 0 4px 4px 0;
+    font-size: 0.94em;
+  }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  ul { padding-left: 24px; }
+  li { margin: 4px 0; }
+  .file { color: var(--accent); font-family: "SF Mono", Menlo, monospace; font-size: 0.88em; }
+  hr { border: none; border-top: 1px solid var(--line); margin: 48px 0; }
+  .footer { color: var(--muted); font-size: 0.85em; text-align: center; margin-top: 60px; }
+  @media (max-width: 720px) {
+    .pair, .grid-2 { grid-template-columns: 1fr; }
+    .container { padding: 32px 20px; }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <h1>book_img_gen v5</h1>
+  <p class="subtitle">用樊書 571 本書資料 → 抓真實書封 → OCR 萃取文字素材 → 餵給 gpt-image-2 生成新封面的 pipeline。</p>
+  <p class="tagline">以下示範完整流程，並以 <strong>#255 心理摩擦力</strong> 作為 pair example 貫穿。</p>
+
+  <div class="pipeline">
+    <div class="step"><span class="num">1</span>Sort books</div>
+    <div class="step"><span class="num">2</span>Fetch covers</div>
+    <div class="step"><span class="num">3</span>OCR 文字</div>
+    <div class="step"><span class="num">4</span>組 Prompt</div>
+    <div class="step"><span class="num">5</span>API 生成</div>
+    <div class="step"><span class="num">6</span>Resize</div>
+  </div>
+
+  <hr>
+
+  <!-- ============ 前處理 ============ -->
+  <h2>前處理</h2>
+
+  <!-- Step 1 -->
+  <div class="stage">
+    <div class="stage-label">STEP 1 · SORT</div>
+    <h3>篩選與排序書單</h3>
+    <p>原始 CSV 是樊書提供的 571 本書數據，欄位包含播放量、完播率、台灣分享率、綜合分等。在 <code>inputs/books/</code> 下：</p>
+    <ul>
+      <li><span class="file">571書籍_xmind狀態標註.csv</span> — 完整原始資料</li>
+      <li><span class="file">books_filtered.csv</span> — 依台灣市場潛力（綜合分、完播率）篩選後的子集，每本書帶博客來連結</li>
+    </ul>
+    <p>篩選邏輯：優先挑「台灣占全網 %」高、「綜合分 ≥ 35」、且已找到博客來頁面的書，當作生成測試批次。</p>
+
+    <h3>Pair example</h3>
+    <table class="meta-table">
+      <tr><th>#</th><td>255</td></tr>
+      <tr><th>書名</th><td>心理摩擦力</td></tr>
+      <tr><th>作者</th><td>洛蘭．諾德格倫</td></tr>
+      <tr><th>賽道</th><td>商業財經</td></tr>
+      <tr><th>綜合分</th><td>49.4 / 100（台灣）</td></tr>
+      <tr><th>博客來</th><td>books.com.tw/products/0010949332</td></tr>
+    </table>
+  </div>
+
+  <!-- Step 2 -->
+  <div class="stage">
+    <div class="stage-label">STEP 2 · FETCH</div>
+    <h3>抓真實書封</h3>
+    <p>用 <span class="file">scripts/fetch_covers.py</span> 批次去博客來抓 <code>og:image</code>。多執行緒、輪替 UA、跳過 placeholder。</p>
+<pre><code>.venv/bin/python3 scripts/fetch_covers.py --workers 5</code></pre>
+    <p>每本書的結果寫進 <span class="file">inputs/books/cover_fetch_log.csv</span>（含 url、image_url、saved_path、error、timestamp），封面圖落在 <span class="file">inputs/books/cover_img/{id}_{書名}.jpg</span>。</p>
+
+    <h3>Pair example：抓下的真實書封</h3>
+    <div class="pair">
+      <div class="pair-item">
+        <img src="assets/255_original.jpg" alt="真實書封">
+        <div class="caption"><strong>inputs/books/cover_img/255_心理摩擦力.jpg</strong><br>從博客來抓下來的原始書封</div>
+      </div>
+      <div class="pair-item" style="display:flex; flex-direction:column; justify-content:center;">
+        <p style="font-size:0.95em; color:var(--muted); margin:0;">這張封面只是 <strong>文字素材來源</strong>，不是要 reproduce 的目標。後續會把上面的文字 OCR 出來，但構圖／配色／字體都重新設計。</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Step 3 -->
+  <div class="stage">
+    <div class="stage-label">STEP 3 · OCR</div>
+    <h3>萃取書封文字</h3>
+    <p>每張封面派一個 subagent 用 vision 讀圖，輸出同名 <code>.txt</code>。共用 prompt template 放在：</p>
+    <p><span class="file">inputs/books/cover_img/_subagent_prompt.md</span></p>
+    <p>規則重點：</p>
+    <ul>
+      <li>一律輸出繁體中文（簡體 → 翻成繁體；英文 → 保留並括號加翻譯）</li>
+      <li>用<strong>相對大小</strong>標籤標層級（主標題／副標題／作者／推薦人／書腰／出版社…）</li>
+      <li>不描述具體位置（不寫「左上角」「右下方」）</li>
+      <li>模糊不可辨的字直接省略，不硬猜</li>
+    </ul>
+
+    <h3>Pair example：OCR 輸出</h3>
+    <p><span class="file">inputs/books/cover_img/255_心理摩擦力.txt</span></p>
+<pre><code>【英文標題】THE HUMAN ELEMENT（人的元素）
+【主標題】心理摩擦力
+【副標題】為何人們抗拒改變？不是你不努力，是你不懂人性阻力
+【作者】David Schonthal &amp; Loran Nordgren／大衛．尚塔爾 &amp; 洛蘭．諾德格倫 著
+【封面標章二】現代行銷學之父 科特勒推薦必讀
+【書腰主文】成功的解答，不一定是「創意」和「好處」，關鍵來自「人性」——天生的心理抗拒！
+【書腰標題】必讀推薦
+【推薦人】劉軒 正向心理學專家
+【出版社】suncolor 三采文化</code></pre>
+    <div class="callout">這份 <code>.txt</code> 就是「文字素材池」，下一步會原封不動丟給生圖模型，由模型自由選擇要把哪些字放上新封面。</div>
+  </div>
+
+  <hr>
+
+  <!-- ============ 生圖 ============ -->
+  <h2>生圖</h2>
+
+  <!-- Step 4 -->
+  <div class="stage">
+    <div class="stage-label">STEP 4 · PROMPT</div>
+    <h3>用 OCR txt 組生圖 prompt</h3>
+    <p>由 <span class="file">scripts/generate_v5_from_cover_txt.py</span> 自動讀取每本書的 <code>.txt</code>，parse 出「主標題／副標題／作者」做為核心欄位，把所有其他標籤條列成<strong>素材池</strong>，組成最終 prompt。</p>
+
+    <h3>Pair example：組好的 prompt</h3>
+    <p><span class="file">output/v5_gpt_img2/prompt/255_心理摩擦力.txt</span></p>
+<pre><code>請幫我設計一張繁體中文實體書的封面，這本書要擺在台灣誠品的暢銷書平台上。
+
+【書籍資訊】
+書名：心理摩擦力
+作者：David Schonthal &amp; Loran Nordgren／大衛．尚塔爾 &amp; 洛蘭．諾德格倫 著
+這本書的主題：為何人們抗拒改變？不是你不努力，是你不懂人性阻力
+讀者：25-45 歲、追求自我成長與閱讀品味的上班族。
+
+【書封上可用的文字素材（請以一位資深台灣書封設計師的直覺，自由選擇要放哪些；
+ 不一定要全部放上去，但放上去的內容文字本身不可改寫）】
+- 【英文標題】THE HUMAN ELEMENT（人的元素）
+- 【主標題】心理摩擦力
+- 【副標題】為何人們抗拒改變？不是你不努力，是你不懂人性阻力
+- 【作者】David Schonthal &amp; Loran Nordgren／大衛．尚塔爾 &amp; 洛蘭．諾德格倫 著
+- 【封面標章二】現代行銷學之父 科特勒推薦必讀
+- 【書腰主文】成功的解答，不一定是「創意」和「好處」，關鍵來自「人性」
+- 【書腰標題】必讀推薦
+- 【推薦人】劉軒 正向心理學專家
+- 【出版社】suncolor 三采文化
+
+【設計指示】
+- 請按你身為一位資深台灣書封設計師的直覺，自由發揮設計這張封面
+- 書封看起來要像真的書（有主標、作者、可能還有副標、書腰、推薦語、出版社等）
+- 文字疏密有致，主標醒目，小字輔助，整體有層次感
+
+【輸出格式】
+- 單張平面封面設計稿，正面平視，3:4 直式，全出血
+- 不要立體書、不要書脊、不要陰影、不要場景
+
+【文字要求】
+- 主要文字為繁體中文，必須清晰、正確、可辨識
+- 不可亂碼、簡體字、假漢字</code></pre>
+    <div class="callout"><strong>關鍵設計</strong>：把 OCR 結果當成「<strong>素材池</strong>」而不是「<strong>必填清單</strong>」，讓模型像設計師一樣自由選擇要放哪些字。也明確要求平面設計稿、避免被生成成立體書產品照。</div>
+  </div>
+
+  <!-- Step 5 -->
+  <div class="stage">
+    <div class="stage-label">STEP 5 · GENERATE</div>
+    <h3>呼叫 gpt-image-2 生圖</h3>
+    <p>底層由 <span class="file">scripts/generate_image.py</span> 統一封裝 Gemini 與 OpenAI 兩家 provider。v5 預設用 OpenAI 單階段：</p>
+<pre><code># 並行生成所有有 txt 的書（預設 5 workers）
+.venv/bin/python3 scripts/generate_v5_from_cover_txt.py
+
+# 只生指定的書
+.venv/bin/python3 scripts/generate_v5_from_cover_txt.py --ids 255 318
+
+# 強制覆蓋
+.venv/bin/python3 scripts/generate_v5_from_cover_txt.py --ids 255 --force</code></pre>
+
+    <h3>參數設定（.config）</h3>
+    <div class="grid-2">
+      <div>
+        <h3 style="margin-top:0;">[openai]</h3>
+<pre><code>model = gpt-image-2
+size = 976x1280       # 3:4 直式
+quality = medium      # low/medium/high/auto</code></pre>
+      </div>
+      <div>
+        <h3 style="margin-top:0;">[gemini]（共用後處理）</h3>
+<pre><code>output_width = 326    # resize 目標寬
+output_height = 426   # resize 目標高
+dpi = 300             # 印刷品質
+default_provider = openai</code></pre>
+      </div>
+    </div>
+  </div>
+
+  <!-- Step 6 -->
+  <div class="stage">
+    <div class="stage-label">STEP 6 · RESIZE</div>
+    <h3>後處理：保留原圖 + 縮放成品</h3>
+    <p><span class="file">generate_image.py</span> 拿到 API 回傳後會做兩件事：</p>
+    <ol>
+      <li>先把<strong>未經處理</strong>的原始圖檔存到 <span class="file">output/raw/v5_gpt_img2/</span>（保留高解析度母檔）</li>
+      <li>再用 Pillow 縮到 <strong>326×426 px @ 300 DPI</strong>，存到 <span class="file">output/v5_gpt_img2/</span>（App 用尺寸）</li>
+    </ol>
+    <p>如果要單獨重新縮放，用 <span class="file">scripts/resize.py</span>：</p>
+<pre><code># 預設 326x426 @ 300dpi
+.venv/bin/python3 scripts/resize.py output/raw/v5_gpt_img2/255_心理摩擦力.png
+
+# 自訂尺寸
+.venv/bin/python3 scripts/resize.py input.png -W 640 -H 480 -d 72</code></pre>
+
+    <h3>Pair example：最終成品</h3>
+    <div class="pair">
+      <div class="pair-item">
+        <img src="assets/255_original.jpg" alt="原始書封">
+        <div class="caption"><strong>INPUT</strong><br>博客來抓下的原書封</div>
+      </div>
+      <div class="pair-item">
+        <img src="assets/255_generated.png" alt="生成書封">
+        <div class="caption"><strong>OUTPUT</strong><br>v5 gpt-image-2 生成</div>
+      </div>
+    </div>
+    <div class="arrow">↓ 同一本書，文字素材從原書封抽出，但構圖、字體、配色全由模型重新設計 ↓</div>
+  </div>
+
+  <hr>
+
+  <!-- ============ 輸出結構 ============ -->
+  <h2>輸出結構</h2>
+  <div class="stage">
+<pre><code>book_img_gen/
+├── inputs/books/
+│   ├── books_filtered.csv          # 篩選後書單
+│   ├── cover_fetch_log.csv         # 抓圖紀錄
+│   └── cover_img/
+│       ├── 255_心理摩擦力.jpg      # STEP 2 抓下的原書封
+│       ├── 255_心理摩擦力.txt      # STEP 3 OCR 出的文字素材
+│       └── _subagent_prompt.md     # OCR subagent 共用規則
+└── output/
+    ├── raw/v5_gpt_img2/
+    │   └── 255_心理摩擦力.png      # API 原始輸出（高解析）
+    └── v5_gpt_img2/
+        ├── 255_心理摩擦力.png      # 縮放成 326x426 @ 300dpi
+        └── prompt/
+            └── 255_心理摩擦力.txt  # 實際送給 API 的 prompt</code></pre>
+  </div>
+
+  <p class="footer">book_img_gen v5 · gpt-image-2 single-stage · 2026-05</p>
+
+</div>
+</body>
+</html>

@@ -1,0 +1,9 @@
+# Ignore everything by default
+*
+
+# Allow git metadata
+!.gitignore
+
+# Allow v5_readme folder and everything inside it
+!v5_readme/
+!v5_readme/**
